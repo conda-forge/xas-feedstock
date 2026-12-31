@@ -1,6 +1,6 @@
 {% set name = "xas" %}
 {% set version = "0.0.1" %}
-{% set sha256 = "e7a3022a32a2eb10050641c97b16003be169eadbb30d6f9d28da78543e0fcdd3" %}
+{% set sha256 = "2499564e3162a7e856620f5c59158870548c0c0fe37bd9c8db18cad0eb6af635" %}
 
 package:
   name: {{ name|lower }}
@@ -19,6 +19,7 @@ requirements:
   host:
     - python {{ python_min }}
     - pip
+    - setuptools
   run:
     - python >={{ python_min }}
     - matplotlib-base
