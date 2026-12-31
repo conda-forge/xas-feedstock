@@ -1,6 +1,6 @@
 {% set name = "xas" %}
 {% set version = "0.0.1" %}
-{% set sha256 = "e7a3022a32a2eb10050641c97b16003be169eadbb30d6f9d28da78543e0fcdd3" %}
+{% set sha256 = "2499564e3162a7e856620f5c59158870548c0c0fe37bd9c8db18cad0eb6af635" %}
 
 package:
   name: {{ name|lower }}
@@ -9,18 +9,22 @@ package:
 source:
   url: https://github.com/NSLS-II-ISS/{{ name }}/archive/v{{ version }}.tar.gz
   sha256: {{ sha256 }}
+  patches:
+    # drop once fixed in an upstream release
+    - 0001-fix-compatibility-with-current-dependencies.patch
 
 build:
-  number: 1
+  number: 2
   noarch: python
   script: "{{ PYTHON }} -m pip install . --no-deps -vv"
 
 requirements:
   host:
-    - python >=3.6
+    - python {{ python_min }}
     - pip
+    - setuptools
   run:
-    - python >=3.6
+    - python >={{ python_min }}
     - matplotlib-base
     - numexpr
     - numpy
@@ -30,6 +34,8 @@ requirements:
     - scipy
 
 test:
+  requires:
+    - python {{ python_min }}
   imports:
     - xas
 
