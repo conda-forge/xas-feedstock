@@ -1,0 +1,148 @@
+Fix compatibility with current setuptools, scipy, numpy and pandas
+
+- Remove the unused pkg_resources import (removed in setuptools 82).
+- Use scipy.integrate.cumulative_trapezoid instead of cumtrapz.
+- Pass integer sample counts to np.linspace.
+- Use DataFrame.drop(columns=...) instead of a positional axis.
+- Use sep=r"\s+" instead of delim_whitespace in pandas.read_table.
+
+diff --git a/xas/bin.py b/xas/bin.py
+index 9d21e05..acf4c30 100644
+--- a/xas/bin.py
++++ b/xas/bin.py
+@@ -89,6 +89,6 @@ def bin(interpolated_dataset, e0, edge_start=-30, edge_end=40, preedge_spacing=5
+     ret = {k: convo_mat @ v.values for k, v in interpolated_dataset.items() if k != 'energy'}
+     ret['energy'] = binned_energy_grid
+     binned_df = pd.DataFrame(ret)
+-    binned_df = binned_df.drop('timestamp', 1)
++    binned_df = binned_df.drop(columns='timestamp')
+ 
+     return binned_df
+\ No newline at end of file
+diff --git a/xas/file_io.py b/xas/file_io.py
+index 16f7e97..8358fe5 100644
+--- a/xas/file_io.py
++++ b/xas/file_io.py
+@@ -12,7 +12,7 @@ def load_dataset_from_files(db,uid):
+         df=pd.DataFrame()
+         keys = ['times', 'timens', 'counter', 'adc']
+         if os.path.isfile(filename):
+-            df_raw = pd.read_table(filename, delim_whitespace=True, comment='#', names=keys, index_col=False)
++            df_raw = pd.read_table(filename, sep=r'\s+', comment='#', names=keys, index_col=False)
+             df['timestamp'] = df_raw['times'] + 1e-9 * df_raw['timens']
+             df['adc'] = df_raw['adc'].apply(lambda x: (int(x, 16) >> 8) - 0x40000 if (int(x, 16) >> 8) > 0x1FFFF else int(x, 16) >> 8) * 7.62939453125e-05
+             return df
+@@ -23,7 +23,7 @@ def load_dataset_from_files(db,uid):
+         df = pd.DataFrame()
+         keys = ['times', 'timens', 'encoder', 'counter', 'di']
+         if os.path.isfile(filename):
+-            df_raw = pd.read_table(filename, delim_whitespace=True, comment='#', names=keys, index_col=False)
++            df_raw = pd.read_table(filename, sep=r'\s+', comment='#', names=keys, index_col=False)
+             df['timestamp'] = df_raw['times'] + 1e-9 * df_raw['timens']
+             df['encoder'] = df_raw['encoder'].apply(lambda x: int(x) if int(x) <= 0 else -(int(x) ^ 0xffffff - 1))
+             return df
+@@ -33,7 +33,7 @@ def load_dataset_from_files(db,uid):
+     def load_trig_trace(filename=''):
+         keys = ['times', 'timens', 'encoder', 'counter', 'di']
+         if os.path.isfile(filename):
+-            df = pd.read_table(filename, delim_whitespace=True, comment='#', names=keys,
++            df = pd.read_table(filename, sep=r'\s+', comment='#', names=keys,
+                                index_col=False)
+             df['timestamp'] = df['times'] + 1e-9 * df['timens']
+             df = df.iloc[::2]
+@@ -234,7 +234,7 @@ def load_interpolated_df_from_file(filename):
+         raise IOError(f'The file {filename} does not exist.')
+     header = read_header(filename)
+     keys = header[header.rfind('#'):][1:-1].split()
+-    df = pd.read_table(filename, delim_whitespace=True, comment='#', names=keys, index_col=False).sort_values(keys[1])
++    df = pd.read_table(filename, sep=r'\s+', comment='#', names=keys, index_col=False).sort_values(keys[1])
+     return df, header
+ 
+ def load_binned_df_from_file(filename):
+@@ -244,7 +244,7 @@ def load_binned_df_from_file(filename):
+         raise IOError(f'The file {filename} does not exist.')
+     header = read_header(filename)
+     keys = header[header.rfind('#'):][1:-1].split()
+-    df = pd.read_table(filename, delim_whitespace=True, comment='#', names=keys, index_col=False).sort_values(keys[0])
++    df = pd.read_table(filename, sep=r'\s+', comment='#', names=keys, index_col=False).sort_values(keys[0])
+     return df, header
+ 
+ def read_header(filename):
+diff --git a/xas/trajectory.py b/xas/trajectory.py
+index 60eb280..35e92e8 100644
+--- a/xas/trajectory.py
++++ b/xas/trajectory.py
+@@ -1,7 +1,6 @@
+ # Temperature-conversion program using PyQt
+ import numpy as np
+ import matplotlib.pyplot as plt
+-import pkg_resources
+ import scipy.integrate
+ from scipy import interpolate
+ import math
+@@ -139,11 +138,11 @@ class trajectory():
+                 factor = (max(accel1_1) - (vel_edge * (time_int[1] - time_int[0]))) / max(accel1_1)
+                 accel1_2 = -factor * m_factor * (preedge_hi - preedge_lo) * (np.sin(x1) + 1) / 1000
+ 
+-                vel1_1 = scipy.integrate.cumtrapz(accel1_1 * (1 / (x1_num/2)), initial = 0)
+-                vel1_2 = scipy.integrate.cumtrapz(accel1_2 * (1 / (x1_num/2)), initial = 0) + vel1_1[-1]
++                vel1_1 = scipy.integrate.cumulative_trapezoid(accel1_1 * (1 / (x1_num/2)), initial = 0)
++                vel1_2 = scipy.integrate.cumulative_trapezoid(accel1_2 * (1 / (x1_num/2)), initial = 0) + vel1_1[-1]
+ 
+                 vel1 = np.concatenate((vel1_1, vel1_2))
+-                pos1 = scipy.integrate.cumtrapz(vel1, initial = 0) + preedge_lo
++                pos1 = scipy.integrate.cumulative_trapezoid(vel1, initial = 0) + preedge_lo
+                 #print("1:", abs((pos1[-1] - pos1[0]) - (preedge_hi - preedge_lo)), m_factor)
+                 error = abs((pos1[-1] - pos1[0]) - (preedge_hi - preedge_lo))
+                 if(error > last_error):
+@@ -152,7 +151,7 @@ class trajectory():
+                 last_error = error
+ 
+             vel_int = np.array([np.diff(time_int)[0]/np.diff(time1)[0] * vel1_2[-1]] * xedge_num * 2)
+-            pos_int = scipy.integrate.cumtrapz(vel_int, initial = 0) + pos1[-1] + (pos1[-1] - pos1[-2])
++            pos_int = scipy.integrate.cumulative_trapezoid(vel_int, initial = 0) + pos1[-1] + (pos1[-1] - pos1[-2])
+ 
+             m_factor = 1
+             m_factor_der = 0.005
+@@ -164,10 +163,10 @@ class trajectory():
+                 accel2_2 = - acc_factor * (((vel_int[0] * len(acc_factor) / 2) + sum(acc_factor)) / sum(acc_factor))
+ 
+                 time_adj = np.diff(time2)[0]/np.diff(time_int)[0]
+-                vel2_1 = scipy.integrate.cumtrapz(accel2_1 * (1 / (x2_num/2)), initial = 0) + time_adj * vel_int[-1]
+-                vel2_2 = scipy.integrate.cumtrapz(accel2_2 * (1 / (x2_num/2)), initial = 0) + vel2_1[-1]
++                vel2_1 = scipy.integrate.cumulative_trapezoid(accel2_1 * (1 / (x2_num/2)), initial = 0) + time_adj * vel_int[-1]
++                vel2_2 = scipy.integrate.cumulative_trapezoid(accel2_2 * (1 / (x2_num/2)), initial = 0) + vel2_1[-1]
+                 vel2 = np.concatenate((vel2_1, vel2_2))
+-                pos2 = scipy.integrate.cumtrapz(vel2, initial = 0) + pos_int[-1] + (pos_int[-1] - pos_int[-2])
++                pos2 = scipy.integrate.cumulative_trapezoid(vel2, initial = 0) + pos_int[-1] + (pos_int[-1] - pos_int[-2])
+                 error = abs((pos2[-1] - pos2[0]) - (postedge_hi - postedge_lo))
+                 if(error > last_error):
+                     m_factor_der = -(m_factor_der / 2)
+@@ -183,8 +182,8 @@ class trajectory():
+             postedge_hi = edge_energy + offsets[3]
+             edge = edge_energy
+ 
+-            x1_num = np.round(half * 100)
+-            x2_num = np.round((1 - half) * 100)
++            x1_num = int(np.round(half * 100))
++            x2_num = int(np.round((1 - half) * 100))
+             x1 = np.linspace(-np.pi / 2, (3 * np.pi / 2), x1_num) #2 * half / x_step1)
+             x2 = np.linspace(-np.pi / 2, (3 * np.pi / 2), x2_num) #2 * (1 - half) / x_step1)
+ 
+@@ -193,12 +192,12 @@ class trajectory():
+             accel1 = np.concatenate((accel1, -accel1))
+             accel2 = np.concatenate((accel2, -accel2))
+ 
+-            vel1 = scipy.integrate.cumtrapz(accel1 * (1 / x1_num), initial = 0)
+-            vel2 = scipy.integrate.cumtrapz(accel2 * (1 / x2_num), initial = 0)
++            vel1 = scipy.integrate.cumulative_trapezoid(accel1 * (1 / x1_num), initial = 0)
++            vel2 = scipy.integrate.cumulative_trapezoid(accel2 * (1 / x2_num), initial = 0)
+ 
+-            pos1 = scipy.integrate.cumtrapz(vel1 * (1 / x1_num), initial = 0) + preedge_lo
++            pos1 = scipy.integrate.cumulative_trapezoid(vel1 * (1 / x1_num), initial = 0) + preedge_lo
+             pos1 = (pos1 / pos1[len(pos1) - 1]) * edge
+-            pos2 = scipy.integrate.cumtrapz(vel2 * (1 / x2_num), initial = 0) + edge
++            pos2 = scipy.integrate.cumulative_trapezoid(vel2 * (1 / x2_num), initial = 0) + edge
+ 
+             self.energy = np.concatenate((pos1, pos2))
+ 

@@ -9,6 +9,9 @@ package:
 source:
   url: https://github.com/NSLS-II-ISS/{{ name }}/archive/v{{ version }}.tar.gz
   sha256: {{ sha256 }}
+  patches:
+    # drop once fixed in an upstream release
+    - 0001-fix-compatibility-with-current-dependencies.patch
 
 build:
   number: 2
